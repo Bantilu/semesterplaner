@@ -87,16 +87,18 @@ var Kern = (() => {
   const auf15 = x => Math.round(x / 15) * 15;
 
   /** Freie Lernfenster eines Tages: Lernzeit minus alles, was belegt ist. */
-  function fenster(sem, d, belegt, ab) {
+  function fenster(sem, d, belegt, ab, kuerzestes = 30) {
     const z = sem.zeiten[wt(d)];
     if (!z.an || istFrei(sem, d, 'lernen')) return [];
     let frei = [[Math.max(min(z.von), Math.ceil(ab / 15) * 15), min(z.bis)]];
     for (const [a, b] of belegt)
       frei = frei.flatMap(([x, y]) => (b <= x || a >= y) ? [[x, y]] : [[x, a], [b, y]]);
-    return frei.map(([x, y]) => [Math.ceil(x / 15) * 15, Math.floor(y / 15) * 15]).filter(([x, y]) => y - x >= 30);
+    return frei.map(([x, y]) => [Math.ceil(x / 15) * 15, Math.floor(y / 15) * 15]).filter(([x, y]) => y - x >= kuerzestes);
   }
 
-  /** Berechnet den Lernplan. Vergangene, abgehakte und fixierte Blöcke bleiben unverändert. */
+  /** Berechnet den Lernplan. Vergangene, abgehakte und fixierte Blöcke bleiben unverändert.
+      Das Zeitfenster jedes Tages (oder seine Tagesgrenze zeiten[].max, 0 = keine) wird ausgeschöpft, solange eine Prüfung ohne feste Zielstunden ansteht;
+      Wichtigkeit, Intensität und Verlauf entscheiden, wie sie sich auf die Prüfungen verteilt. */
   function planen(sem, h = heute(), jetztMin = jetzt()) {
     const fest = feste(sem), pause = sem.pause ?? 15, warnungen = [];
     const refs = new Set([...sem.veranstaltungen, ...sem.pruefungen].map(x => x.id));
@@ -113,9 +115,9 @@ var Kern = (() => {
       const ende = tag(p.datum), beginn = Math.min(p.beginn ? tag(p.beginn) : ende - 42, ende - 1), int = INTENSITAET[p.intens];
       const angerechnet = behalten.filter(b => b.ref === p.id && zaehlt(b)).reduce((s, b) => s + b.dauer, 0);
       return {
-        p, ende, beginn, block: int.block, konto: 0, w: WICHTIG[p.wichtig],
+        p, ende, beginn, frueh: !p.beginn, block: int.block, konto: 0, w: WICHTIG[p.wichtig],
         offen: p.ziel ? p.ziel * 60 - angerechnet : Infinity,
-        bedarf: d => int.proTag * WICHTIG[p.wichtig] * VERLAUF[p.verlauf].f((d - beginn) / Math.max(1, ende - 1 - beginn)),
+        bedarf: d => int.proTag * WICHTIG[p.wichtig] * VERLAUF[p.verlauf].f(Math.max(0, d - beginn) / Math.max(1, ende - 1 - beginn)),
       };
     });
     const start = h;
@@ -135,24 +137,33 @@ var Kern = (() => {
       if (sem.mittag?.an) belegt.push([min(sem.mittag.von), min(sem.mittag.bis)]);
       const da = proTagBehalten.get(d) || [];
       for (const b of da) belegt.push([b.von - pause, b.von + b.dauer + pause]);
-      const slots = ganztags ? [] : fenster(sem, d, belegt, d === h ? jetztMin : 0);
+      const roh = ganztags ? [] : fenster(sem, d, belegt, d === h ? jetztMin : 0, 15), slots = roh.filter(([a, b]) => b - a >= 30);
       const summe = slots.reduce((s, [a, b]) => s + b - a, 0);
-      const budget = Math.max(0, Math.min(sem.zeiten[wt(d)].max * 60 - da.reduce((s, b) => s + b.dauer, 0), summe));
-      tage.push({ d, slots, budget, voll: budget < 30 });
+      const budget = Math.max(0, Math.min((sem.zeiten[wt(d)].max || 24) * 60 - da.reduce((s, b) => s + b.dauer, 0), summe));
+      tage.push({ d, slots, roh, budget, voll: budget < 30, neu: [] });
     }
 
-    function lege(t, ref, art, laenge, ab = 0) {
+    function lege(t, ref, art, laenge, ab = 0, auchKurz = false) {
       for (let i = 0; i < t.slots.length; i++) {
         const [x, y] = t.slots[i], von = Math.max(x, Math.ceil(ab / 15) * 15);
-        // Zu kurze Lücken nur nehmen, wenn mindestens 2/3 des Blocks hineinpassen.
-        if (y - von < Math.max(30, Math.min(laenge, laenge * 2 / 3))) continue;
+        // Zu kurze Lücken zunächst nur nehmen, wenn mindestens 2/3 des Blocks hineinpassen.
+        if (y - von < (auchKurz ? 30 : Math.max(30, laenge * 2 / 3))) continue;
         const dauer = Math.min(laenge, y - von);
         t.slots.splice(i, 1, ...[[x, Math.floor((von - pause) / 15) * 15], [Math.ceil((von + dauer + pause) / 15) * 15, y]].filter(([a, b]) => b - a >= 30));
         t.budget -= dauer;
-        neu.push({ id: neueId(), datum: iso(t.d), von, dauer, ref, art, phase: art === 'v' ? 'Vor- und nachbereiten' : '', erledigt: false, fest: false });
+        const b = { id: neueId(), datum: iso(t.d), von, dauer, ref, art, phase: art === 'v' ? 'Vor- und nachbereiten' : '', erledigt: false, fest: false };
+        neu.push(b); t.neu.push(b);
         return dauer;
       }
       return 0;
+    }
+
+    /** Hängt 15 Minuten an einen Block des Tages an, wenn dahinter Platz ist und die Pause erhalten bleibt. */
+    function verlaengere(t, x) {
+      const b = t.neu.find(b => b.ref === x.p.id && b.dauer < 120 && t.roh.some(([a, e]) => a <= b.von && b.von + b.dauer + 15 <= e)
+        && t.neu.every(n => n.von <= b.von || n.von >= b.von + b.dauer + 15 + pause));
+      if (!b) return false;
+      b.dauer += 15; t.budget -= 15; x.konto -= 15; return true;
     }
 
     // Nachbereitung: Wochenstunden auf die Termine der Woche verteilen, je höchstens 6 Tage später
@@ -179,8 +190,12 @@ var Kern = (() => {
     }
     nach.sort((a, b) => a.bis - b.bis);
 
+    let ungenutzt = 0;
     for (const t of tage) {
       const aktiv = ps.filter(x => x.beginn <= t.d && t.d < x.ende && x.offen >= 15);
+      // Wer die übrige Zeit des Tages bekommt: laufende Prüfungen ohne Zielstunden, sonst schon früher als geplant die nächsten
+      let fuell = aktiv.filter(x => x.offen === Infinity);
+      if (!fuell.length) fuell = ps.filter(x => x.frueh && t.d < x.beginn && x.offen === Infinity);
 
       // 1. Vor- und Nachbereitung, höchstens die Hälfte des Tages, sobald Prüfungen anstehen
       let nachRest = aktiv.length ? Math.max(30, t.budget / 2) : t.budget;
@@ -202,13 +217,14 @@ var Kern = (() => {
       let topf = t.budget, rest = teile.filter(a => a.soll > 0);
       while (rest.length && topf > 0.01) {
         const g = rest.reduce((s, a) => s + a.g, 0), satt = rest.filter(a => a.soll <= topf * a.g / g);
-        if (!satt.length) { for (const a of rest) a.x.konto += topf * a.g / g; break; }
+        if (!satt.length) { for (const a of rest) a.x.konto += topf * a.g / g; topf = 0; break; }
         for (const a of satt) { a.x.konto += a.soll; topf -= a.soll; }
         rest = rest.filter(a => !satt.includes(a));
       }
+      if (topf > 0.01) { const g = fuell.reduce((s, x) => s + x.bedarf(t.d), 0); for (const x of fuell) x.konto += topf * x.bedarf(t.d) / g; }
       let zuletzt = null; const gesperrt = new Set();
       while (t.budget >= 30) {
-        const k = aktiv.filter(x => !gesperrt.has(x) && x.offen >= 15 && x.konto >= Math.min(x.block, x.offen) / 2)
+        const k = [...new Set([...aktiv, ...fuell])].filter(x => !gesperrt.has(x) && x.offen >= 15 && x.konto >= Math.min(x.block, x.offen) / 2)
           .sort((a, b) => (a === zuletzt) - (b === zuletzt) || b.konto / b.block - a.konto / a.block)[0];
         if (!k) break;
         const wunsch = Math.min(k.block, Math.max(30, Math.ceil(k.offen / 15) * 15), Math.floor(t.budget / 15) * 15);
@@ -216,7 +232,17 @@ var Kern = (() => {
         if (!g) { gesperrt.add(k); continue; }
         k.konto -= g; k.offen -= g; zuletzt = k;
       }
-      for (const x of aktiv) x.konto = Math.min(x.konto, x.block * 2);
+      // 3. Restliche Zeit füllen: erst weitere Blöcke, auch in kleinen Lücken, dann vorhandene verlängern.
+      //    Wer dabei mehr bekommt, als ihm zusteht, gleicht es über sein Konto an den nächsten Tagen aus.
+      const dran = () => [...fuell].sort((a, b) => (a === zuletzt) - (b === zuletzt) || b.konto / b.block - a.konto / a.block);
+      while (t.budget >= 30 && fuell.length) {
+        const k = dran()[0], g = lege(t, k.p.id, 'p', Math.min(k.block, Math.floor(t.budget / 15) * 15), 0, true);
+        if (!g) break;
+        k.konto -= g; zuletzt = k;
+      }
+      while (t.budget >= 15 && dran().some(x => verlaengere(t, x)));
+      if (!fuell.length && ps.some(x => t.d < x.ende)) ungenutzt += Math.min(Math.max(0, t.budget), t.slots.reduce((s, [a, b]) => s + b - a, 0));
+      for (const x of ps) x.konto = Math.max(-2 * x.block, Math.min(x.konto, x.block * 2));
     }
 
     const bloecke = [...behalten, ...neu].sort((a, b) => a.datum < b.datum ? -1 : a.datum > b.datum ? 1 : a.von - b.von);
@@ -226,6 +252,8 @@ var Kern = (() => {
       warnungen.push({ ref: x.p.id, text: `Für „${x.p.titel}“ fehlen noch ${stunden(x.offen)} zum Ziel von ${stunden(x.p.ziel * 60)}. Beginne früher oder erhöhe deine Lernzeit.` });
     for (const x of ps) if (!x.p.ziel && !bloecke.some(b => b.ref === x.p.id && tag(b.datum) >= h))
       warnungen.push({ ref: x.p.id, text: `Für „${x.p.titel}“ ist keine freie Lernzeit mehr übrig.` });
+    const grund = ps.filter(x => x.p.ziel || (!x.frueh && x.beginn > h)).map(x => `„${x.p.titel}“`).join(', ');
+    if (ungenutzt >= 120 && grund) warnungen.push({ text: `${stunden(ungenutzt)} deiner Lernzeit bleiben frei. Grund sind die eingetragenen Zielstunden oder der Lernbeginn bei ${grund}. Lass diese Felder leer, dann wird die Zeit genutzt.` });
     const nachOffen = nach.filter(n => n.offen >= 30).reduce((s, n) => s + n.offen, 0);
     if (nachOffen) warnungen.push({ text: `${stunden(nachOffen)} Vor- und Nachbereitung passen nicht mehr in deine Lernzeiten.` });
     return { bloecke, warnungen };

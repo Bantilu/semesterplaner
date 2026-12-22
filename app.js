@@ -114,9 +114,15 @@ function semesterVorschlag() {
 const neuesSemester = x => ({
   id: K.neueId(), veranstaltungen: [], pruefungen: [], frei: [], bloecke: [], warnungen: [], veraltet: false, pause: 15,
   mittag: { an: true, von: '12:30', bis: '13:30' },
-  zeiten: [0, 1, 2, 3, 4, 5, 6].map(i => ({ an: i < 6, von: i < 5 ? '09:00' : '10:00', bis: i < 5 ? '19:00' : '16:00', max: i < 5 ? 4 : 3 })),
+  zeiten: [0, 1, 2, 3, 4, 5, 6].map(i => ({ an: i < 6, von: i < 5 ? '09:00' : '10:00', bis: i < 5 ? '19:00' : '16:00', max: 0 })), fassung: 2,
   export: { veranstaltungen: true, pruefungen: true, bloecke: true, erinnern: 10, pruefungErinnern: true }, ...x,
 });
+/** Ältere Daten: Die frühere Voreinstellung von 4 bzw. 3 Stunden war nie bewusst gewählt und entfällt. */
+function auffrischen(s) {
+  if (s.fassung) return;
+  s.fassung = 2;
+  if (s.zeiten.every((z, i) => z.max === (i < 5 ? 4 : 3))) { for (const z of s.zeiten) z.max = 0; if (s.bloecke.length) s.veraltet = true; }
+}
 const neuerTermin = s => ({ id: K.neueId(), rhythmus: 'w', tag: 0, datum: s.von, von: '10:00', bis: '12:00', ort: '' });
 const neu = {
   veranstaltung: s => ({ id: K.neueId(), titel: '', art: 'Vorlesung', person: '', nachbereitung: 1, termine: [neuerTermin(s)] }),
@@ -131,10 +137,10 @@ function beispiel() {
   const b = V('Einführung in die Soziologie', 'Vorlesung', '', 1, [1, '14:15', '15:45', 'Hörsaal 5']);
   const c = V('Qualitative Methoden', 'Seminar', '', 1, [3, '12:15', '13:45', 'Raum 114']);
   V('Übung zur Statistik', 'Übung', '', 0, [4, '08:30', '10:00', 'PC-Pool']); V('Nebenjob', 'Sonstige', '', 0, [4, '14:00', '18:00', '']);
-  const P = (titel, art, vid, tage, zeit, dauer, x) => s.pruefungen.push({ ...neu.pruefung(s), titel, art, vid, datum: K.iso(h + tage), zeit, dauer, beginn: K.iso(h + tage - 42), ...x });
+  const P = (titel, art, vid, tage, zeit, dauer, x) => s.pruefungen.push({ ...neu.pruefung(s), titel, art, vid, datum: K.iso(h + tage), zeit, dauer, ...x });
   P('Statistik I', 'Klausur', a.id, K.montag(h) - h + 51, '10:00', 120, { wichtig: 5, intens: 3, verlauf: 'steigend' });
   P('Einführung in die Soziologie', 'Klausur', b.id, K.montag(h) - h + 57, '14:00', 90, { wichtig: 3, intens: 2 });
-  P('Interviewstudie', 'Hausarbeit', c.id, K.montag(h) - h + 74, '', 0, { wichtig: 4, intens: 2, verlauf: 'gleich', ziel: 45 });
+  P('Interviewstudie', 'Hausarbeit', c.id, K.montag(h) - h + 74, '', 0, { wichtig: 4, intens: 2, verlauf: 'gleich' });
   P('Leitfadeninterviews', 'Referat', c.id, K.montag(h) - h + 24, '12:15', 30, { wichtig: 2, intens: 1, verlauf: 'endspurt', beginn: K.iso(h) });
   return s;
 }
@@ -205,8 +211,8 @@ const Intro = {
       `<div class="karte"><span class="art">Vorlesung</span><h3>Statistik I</h3><ul><li>Montags 10:15–11:45, Hörsaal 2</li><li>Mittwochs 10:15–11:45, Hörsaal 2</li></ul><small>1 Std. 30 Min. Vor- und Nachbereitung pro Woche</small></div>${plus('veranstaltung', 'Veranstaltung hinzufügen')}`],
     () => ['Prüfungen erstellen', 'Auch unter „Prüfungen“ legst du mit dem Plus einen Eintrag an. Mit den Schiebereglern bestimmst du, wie wichtig die Prüfung ist und wie intensiv du dafür lernen willst. Wichtige Prüfungen bekommen mehr Lernzeit.',
       `<div class="pruefung"><div class="titel"><h3>Statistik I</h3><p>Klausur am Mi, 10.2., 10:00 Uhr</p></div><div class="regler">${[['wichtig', 'Wichtigkeit', 5], ['intens', 'Intensität', 3]].map(([k, t, w]) => `<div class="rz"><span>${t}</span>${stufenwert('intro-' + k, k, w)}${schieber('intro-' + k, k, w, '', t)}</div>`).join('')}</div></div>`],
-    () => ['Lernzeiten einstellen', 'Unter „Lernzeiten“ legst du für jeden Wochentag fest, von wann bis wann du lernen kannst und wie viele Stunden es höchstens sein sollen. Pausen und freie Tage trägst du dort auch ein.',
-      `<ul class="introzeiten">${[['Montag', '09:00 – 19:00', '4 Std.'], ['Dienstag', '09:00 – 19:00', '4 Std.'], ['Samstag', '10:00 – 16:00', '3 Std.'], ['Sonntag', 'frei', '']].map(([a, b, c]) => `<li class="${c ? '' : 'aus'}"><b>${a}</b><span>${b}</span><span>${c}</span></li>`).join('')}</ul>`],
+    () => ['Lernzeiten einstellen', 'Unter „Lernzeiten“ legst du für jeden Wochentag fest, von wann bis wann du lernen willst. Dein Lernplan füllt diese Zeit aus. Wird dir das zu viel, setzt du eine Tagesgrenze. Pausen und freie Tage trägst du dort auch ein.',
+      `<ul class="introzeiten">${[['Montag', '09:00 – 19:00', 'ganz'], ['Dienstag', '09:00 – 19:00', 'ganz'], ['Samstag', '10:00 – 16:00', 'bis 3 Std.'], ['Sonntag', 'frei', '']].map(([a, b, c]) => `<li class="${c ? '' : 'aus'}"><b>${a}</b><span>${b}</span><span>${c}</span></li>`).join('')}</ul>`],
     () => ['In den Kalender exportieren', 'Unter „Lernplan“ erstellst du deinen Plan und wählst danach „In Kalender exportieren“. Du bekommst eine .ics-Datei, die du in Apple Kalender, Google Kalender oder Outlook öffnen kannst.',
       `<div class="introexport"><span class="knopf haupt">In Kalender exportieren</span>${svg('<path d="M12 4v15m-6-6 6 6 6-6"/>')}<ul class="tagliste"><li class="zeile b"><time>09:00<br>10:30</time><div><b>Statistik I</b><small>Stoff erarbeiten</small></div></li><li class="zeile v"><time>14:15<br>15:45</time><div><b>Einführung in die Soziologie</b><small>Vorlesung, Hörsaal 5</small></div></li></ul></div>`],
   ],
@@ -258,7 +264,7 @@ const A = {
     const plan = K.planen(s), min = new Map();
     for (const b of plan.bloecke) if (b.art === 'p' && K.tag(b.datum) >= h) min.set(b.ref, (min.get(b.ref) || 0) + b.dauer);
     const ges = [...min.values()].reduce((a, b) => a + b, 0), l = [...s.pruefungen].sort((a, b) => a.datum < b.datum ? -1 : 1);
-    return kopf('Prüfungen', 'Wichtigkeit bestimmt, wie viel deiner Lernzeit eine Prüfung bekommt. Intensität bestimmt, wie lang die Blöcke sind und wie viel pro Tag geht. Die Anteile ändern sich sofort mit.')
+    return kopf('Prüfungen', 'Wichtigkeit bestimmt, wie viel deiner Lernzeit eine Prüfung bekommt. Intensität bestimmt, wie lang die Blöcke sind, und erhöht den Anteil ebenfalls. Die Anteile ändern sich sofort mit.')
       + l.map(p => {
         const d = K.tag(p.datum), m = min.get(p.id) || 0, a = ges ? Math.round(100 * m / ges) : 0, v = s.veranstaltungen.find(x => x.id === p.vid);
         const wann = `${K.ABGABE.has(p.art) ? p.art + ', Abgabe' : p.art === 'Sonstige' ? 'Prüfung' : p.art} am ${mittel(d)}${p.zeit ? ', ' + p.zeit + ' Uhr' : ''}`;
@@ -271,11 +277,12 @@ const A = {
   },
 
   lernzeiten(s) {
-    const maxW = Array.from({ length: 24 }, (_, i) => [(i + 1) / 2, String((i + 1) / 2).replace('.', ',') + ' Std.']);
-    const sum = s.zeiten.reduce((x, z) => x + (z.an ? z.max : 0), 0);
-    return kopf('Lernzeiten', 'Wann du lernen kannst und wie viel du dir pro Tag höchstens vornimmst.')
-      + `<section class="block"><h2>Woche</h2><p>Zusammen höchstens ${std(sum * 60)} pro Woche. Belegte Zeiten werden automatisch ausgespart.</p>${s.zeiten.map((z, i) => `<div class="wtag${z.an ? '' : ' aus'}"><label class="haken"><input type="checkbox" id="z-an-${i}" data-c="zeit" data-i="${i}" data-k="an"${z.an ? ' checked' : ''}>${K.TAGE[i]}</label>
-        ${z.an ? `<input type="time" step="900" id="z-von-${i}" data-c="zeit" data-i="${i}" data-k="von" value="${z.von}" aria-label="${K.TAGE[i]} von"><span>–</span><input type="time" step="900" id="z-bis-${i}" data-c="zeit" data-i="${i}" data-k="bis" value="${z.bis}" aria-label="${K.TAGE[i]} bis"><label class="mitlabel">höchstens ${wahl('z-max-' + i, maxW, z.max, `data-c="zeit" data-i="${i}" data-k="max"`)}</label>` : ''}</div>`).join('')}</section>
+    const maxW = [[0, 'Keine'], ...Array.from({ length: 24 }, (_, i) => [(i + 1) / 2, String((i + 1) / 2).replace('.', ',') + ' Std.'])];
+    const mittag = z => s.mittag.an ? Math.max(0, Math.min(K.min(z.bis), K.min(s.mittag.bis)) - Math.max(K.min(z.von), K.min(s.mittag.von))) : 0;
+    const sum = s.zeiten.reduce((x, z) => x + (z.an ? Math.min(z.max * 60 || 1440, K.min(z.bis) - K.min(z.von) - mittag(z)) : 0), 0);
+    return kopf('Lernzeiten', 'Wann du lernen willst. Der Lernplan füllt diese Zeiten ganz aus.')
+      + `<section class="block"><h2>Woche</h2><p>Zusammen ${std(sum)} pro Woche, Termine und Pausen gehen davon noch ab. Willst du an einem Tag weniger lernen, setze eine Tagesgrenze.</p>${s.zeiten.map((z, i) => `<div class="wtag${z.an ? '' : ' aus'}"><label class="haken"><input type="checkbox" id="z-an-${i}" data-c="zeit" data-i="${i}" data-k="an"${z.an ? ' checked' : ''}>${K.TAGE[i]}</label>
+        ${z.an ? `<input type="time" step="900" id="z-von-${i}" data-c="zeit" data-i="${i}" data-k="von" value="${z.von}" aria-label="${K.TAGE[i]} von"><span>–</span><input type="time" step="900" id="z-bis-${i}" data-c="zeit" data-i="${i}" data-k="bis" value="${z.bis}" aria-label="${K.TAGE[i]} bis"><label class="mitlabel">Tagesgrenze ${wahl('z-max-' + i, maxW, z.max, `data-c="zeit" data-i="${i}" data-k="max"`)}</label>` : ''}</div>`).join('')}</section>
       <section class="block"><h2>Pausen</h2><p></p><div class="felder schmal"><label class="feld"><span>Zwischen Lernblöcken</span>${wahl('pause', [[0, 'Keine'], [15, '15 Minuten'], [30, '30 Minuten'], [45, '45 Minuten']], s.pause, 'data-c="pause"')}</label>
         <div class="feld"><span>Mittagspause</span><label class="haken"><input type="checkbox" id="m-an" data-c="mittag" data-k="an"${s.mittag.an ? ' checked' : ''}>Freihalten</label></div>
         ${s.mittag.an ? `<label class="feld kurz"><span>Von</span><input type="time" step="900" id="m-von" data-c="mittag" data-k="von" value="${s.mittag.von}"></label><label class="feld kurz"><span>Bis</span><input type="time" step="900" id="m-bis" data-c="mittag" data-k="bis" value="${s.mittag.bis}"></label>` : ''}</div></section>
@@ -379,9 +386,9 @@ const F = {
     return [dlg.neu ? 'Prüfung hinzufügen' : 'Prüfung bearbeiten', `<div class="felder">${feld('Titel', ein('titel', D.titel, 'autocomplete="off" placeholder="z. B. Statistik I"'), '', 'breit')}${feld('Art', wahl('d-art', P_ARTEN.map(a => [a, a]), D.art, 'data-f="art" data-neu'))}${feld('Gehört zu', wahl('d-vid', [['', 'Keiner Veranstaltung'], ...s.veranstaltungen.map(v => [v.id, v.titel])], D.vid, 'data-f="vid"'))}
       ${feld(abg ? 'Abgabe am' : 'Datum', ein('datum', D.datum, 'type="date" data-neu'))}${feld('Uhrzeit', ein('zeit', D.zeit, 'type="time"'), 'optional')}${abg ? '' : feld('Dauer in Minuten', ein('dauer', D.dauer, 'type="number" min="5" max="600" step="5" data-zahl'))}${feld('Ort', ein('ort', D.ort, 'autocomplete="off" placeholder="optional"'))}</div>
       <div class="gewicht"><div class="feld"><span>Wichtigkeit: ${stufenwert('d-wichtig', 'wichtig', D.wichtig)}</span>${schieber('d-wichtig', 'wichtig', D.wichtig, 'data-f="wichtig" data-zahl data-neu', 'Wichtigkeit')}${enden('wichtig')}<small>Je wichtiger, desto mehr deiner Lernzeit bekommt diese Prüfung.</small></div>
-      <div class="feld"><span>Intensität: ${stufenwert('d-intens', 'intens', D.intens)}</span>${schieber('d-intens', 'intens', D.intens, 'data-f="intens" data-zahl data-neu', 'Intensität')}${enden('intens')}<small>Blöcke von ${i.block} Minuten. Die Tagesmenge steigt mit der Wichtigkeit.</small></div>
-      <div class="feld"><span>Verlauf</span>${seg('d-verlauf', WAHL_V, D.verlauf, 'data-f="verlauf" data-neu', 'Verlauf')}<small>${{ gleich: 'Jeden Tag etwa gleich viel.', steigend: 'Ruhig anfangen, zur Prüfung hin mehr.', endspurt: 'Anfangs wenig, kurz vor der Prüfung sehr viel.' }[D.verlauf]}</small></div></div>
-      <div class="felder">${feld('Lernbeginn', ein('beginn', D.beginn, 'type="date"'), 'Leer: 6 Wochen vorher')}${feld('Zielstunden', ein('ziel', D.ziel, 'type="number" min="1" max="999" step="1" data-zahl placeholder="automatisch"'), 'Leer: ergibt sich aus der Gewichtung')}</div>`];
+      <div class="feld"><span>Intensität: ${stufenwert('d-intens', 'intens', D.intens)}</span>${schieber('d-intens', 'intens', D.intens, 'data-f="intens" data-zahl data-neu', 'Intensität')}${enden('intens')}<small>Blöcke von meist ${i.block} Minuten. Je intensiver, desto größer der Anteil an deiner Lernzeit.</small></div>
+      <div class="feld"><span>Verlauf</span>${seg('d-verlauf', WAHL_V, D.verlauf, 'data-f="verlauf" data-neu', 'Verlauf')}<small>${{ gleich: 'Von Anfang an gleich stark.', steigend: 'Ruhig anfangen, zur Prüfung hin mehr.', endspurt: 'Anfangs wenig, kurz vor der Prüfung sehr viel.' }[D.verlauf]} Wirkt, wenn sich mehrere Prüfungen die Lernzeit teilen.</small></div></div>
+      <div class="felder">${feld('Lernbeginn', ein('beginn', D.beginn, 'type="date"'), 'Leer: 6 Wochen vorher, bei freier Zeit früher')}${feld('Zielstunden', ein('ziel', D.ziel, 'type="number" min="1" max="999" step="1" data-zahl placeholder="automatisch"'), 'Leer: füllt deine Lernzeit nach Gewichtung')}</div>`];
   },
 
   frei: D => [dlg.neu ? 'Freien Zeitraum hinzufügen' : 'Freien Zeitraum bearbeiten', `<div class="felder">${feld('Bezeichnung', ein('titel', D.titel, 'autocomplete="off" placeholder="z. B. Urlaub"'), '', 'breit')}${feld('Erster Tag', ein('von', D.von, 'type="date"'))}${feld('Letzter Tag', ein('bis', D.bis, 'type="date"'))}</div>
@@ -483,6 +490,7 @@ function einspielen(text) {
     && !/"(id|vid|ref|von|bis|datum|zeit|beginn)":"[^"]*[^\w:"-][^"]*"/.test(JSON.stringify([s.veranstaltungen, s.pruefungen, s.frei, s.bloecke, s.zeiten, s.mittag]))
     && s.pruefungen.every(p => K.INTENSITAET[p.intens] && K.VERLAUF[p.verlauf] && WICHTIG_TEXT[p.wichtig]) && s.veranstaltungen.every(v => Array.isArray(v.termine));
   if (!Array.isArray(n?.semester) || !n.semester.length || !n.semester.every(gut)) return melde('Das ist kein Plan aus dem Semesterplaner.');
+  n.semester.forEach(auffrischen);
   Intro.seite = 0; Intro.merke();
   aendere(() => { const ids = new Set(n.semester.map(s => s.id)); Z.semester = [...Z.semester.filter(s => !ids.has(s.id)), ...n.semester.map(s => neuesSemester(s))]; Z.aktiv = ids.has(n.aktiv) ? n.aktiv : n.semester[0].id; ansicht = 'heute'; }, { plan: false, zurueck: `${mehr(n.semester.length, 'Semester', 'Semester')} geladen` });
 }
@@ -605,14 +613,14 @@ addEventListener('resize', () => { if (breit !== innerWidth > 800) { breit = !br
 // Nach Mitternacht oder nach Änderungen auf einem anderen Gerät frisch zeichnen
 document.addEventListener('visibilitychange', async () => {
   if (document.hidden || dlg || !$('main')) return;
-  if (Speicher.art === 'db' && !Speicher.offen) { try { const n = await Speicher.ausDb(); if (n && !Speicher.offen && !dlg) Z = n; } catch {} }
+  if (Speicher.art === 'db' && !Speicher.offen) { try { const n = await Speicher.ausDb(); if (n && !Speicher.offen && !dlg) { n.semester.forEach(auffrischen); Z = n; } } catch {} }
   zeichne();
 });
 
 async function start(alt = {}) {
   if (webapp) navigator.storage?.persist?.().catch(() => {});
   if (mac) document.documentElement.style.setProperty('--oben', '26px');
-  try { const n = await Speicher.laden(); if (n?.semester) Z = n; }
+  try { const n = await Speicher.laden(); if (n?.semester) { n.semester.forEach(auffrischen); Z = n; } }
   catch { $('#app').innerHTML = '<div class="laden"><h2>Deine Daten sind gerade nicht erreichbar</h2><p>Prüfe die Internetverbindung.</p><p><button class="knopf haupt" data-a="nochmal">Erneut versuchen</button></p></div>'; return; }
   if (A[alt.ansicht]) ansicht = alt.ansicht; if (alt.woche) woche = alt.woche;
   if (alt.intro) Intro.seite = alt.intro;

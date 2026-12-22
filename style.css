@@ -107,7 +107,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--violett); 
 .introtext { display: grid; gap: 14px; } .introtext h1 { font-size: 38px; } .introtext p { font-size: 17px; max-width: 46ch; }
 .introbild { background: var(--weiss); border-radius: 24px; padding: 24px; } .introbild:has(> svg) { background: none; padding: 0; } .introbild > svg { display: block; width: 100%; height: auto; } .introbild > .logo { width: min(240px, 60%); margin: auto; }
 .introbild .pruefung { margin: 0; grid-template-columns: minmax(0, 1fr); } .introbild .titel p { margin-bottom: 0; } .introbild .plusreihe { position: static; margin-top: 18px; min-height: 0; } .introbild .plusreihe .plus { position: static; }
-.introzeiten { display: grid; gap: 6px; font-variant-numeric: tabular-nums; } .introzeiten li { display: grid; grid-template-columns: 1fr auto 52px; gap: 14px; background: var(--g1); border-radius: 13px; padding: 12px 15px; } .introzeiten li > :last-child { text-align: right; } .introzeiten .aus { background: none; color: var(--leise); }
+.introzeiten { display: grid; gap: 6px; font-variant-numeric: tabular-nums; } .introzeiten li { display: grid; grid-template-columns: 1fr auto 74px; gap: 14px; background: var(--g1); border-radius: 13px; padding: 12px 15px; } .introzeiten li > :last-child { text-align: right; } .introzeiten .aus { background: none; color: var(--leise); }
 .introexport { display: grid; justify-items: center; gap: 12px; } .introexport > svg { width: 26px; color: var(--violett-t); } .introexport .tagliste { width: 100%; margin: 0; }
 .intro > footer { padding: 14px 20px calc(18px + env(safe-area-inset-bottom)); display: grid; gap: 16px; justify-items: center; } .intro > footer .knopf { min-width: 128px; } .intro > footer .knopf:not(.haupt) { background: var(--weiss); }
 .fortschritt { width: 100%; max-width: 420px; display: grid; gap: 6px; text-align: center; font-size: 13.5px; color: var(--g-ink); font-variant-numeric: tabular-nums; } .fortschritt div { display: flex; gap: 6px; } .fortschritt i { flex: 1; height: 7px; border-radius: 7px; background: var(--g2); } .fortschritt .an { background: var(--violett); }
@@ -153,7 +153,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--violett); 
 
 /* Lernzeiten */
 .block { margin-bottom: 34px; } .block > h2 { margin-bottom: 4px; } .block > p { color: var(--leise); margin-bottom: 14px; max-width: 65ch; }
-.wtag { display: grid; grid-template-columns: 150px 112px 20px 112px minmax(0, 220px); gap: 10px; align-items: center; padding: 7px 14px; border-radius: 13px; margin-bottom: 5px; background: var(--g1); font-variant-numeric: tabular-nums; }
+.wtag { display: grid; grid-template-columns: 150px 112px 20px 112px minmax(0, 230px); gap: 10px; align-items: center; padding: 7px 14px; border-radius: 13px; margin-bottom: 5px; background: var(--g1); font-variant-numeric: tabular-nums; }
 .wtag.aus { background: none; color: var(--leise); }
 .wtag .mitlabel { display: flex; align-items: center; gap: 9px; white-space: nowrap; } .wtag .mitlabel select { width: 104px; }
 .felder { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
