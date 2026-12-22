@@ -1,5 +1,5 @@
 /* Offline-Speicher der Web-App. VERSION setzt web-bauen.sh aus dem Inhalt aller Dateien. */
-const VERSION = 'fcffeed9ea', DATEIEN = ['./', 'index.html', 'style.css', 'kern.js', 'app.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
+const VERSION = 'dbbebc3d16', DATEIEN = ['./', 'index.html', 'style.css', 'kern.js', 'app.js', 'manifest.json', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open('semesterplaner-' + VERSION);
   await c.addAll(DATEIEN.map(d => new Request(d, { cache: 'reload' })));
