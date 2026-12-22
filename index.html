@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Semesterplaner</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#d3eecb">
+<link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="Semesterplaner">
+</head>
+<body>
+<div id="app"><p class="laden">Deine Semester werden geladen …</p></div>
+<dialog id="dlg" aria-labelledby="dlg-titel"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="kern.js"></script>
+<script src="app.js"></script>
+<script>navigator.serviceWorker?.register("sw.js").catch(() => {});</script>
+</body>
+</html>
