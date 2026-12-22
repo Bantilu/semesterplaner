@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#d3eecb">
+<script>/* Farbmodus vor dem ersten Bild setzen, damit nichts aufblitzt */ { let d; try { d = window.DESIGN || localStorage.getItem('semesterplaner-design'); } catch {} document.documentElement.dataset.design = d === 'dunkel' || (d === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dunkel' : 'hell'; }</script>
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-180.png">

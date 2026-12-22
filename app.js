@@ -18,6 +18,26 @@ let ansicht = 'heute', woche = K.montag(K.heute()), dlg = null, vorher = null, t
 const sem = () => Z.semester.find(s => s.id === Z.aktiv) || Z.semester[0] || null;
 const ref = (s, id) => s.pruefungen.find(p => p.id === id) || s.veranstaltungen.find(v => v.id === id);
 
+// ---------- Hell- und Dunkelmodus (je Gerät, nicht Teil der Semesterdaten) ----------
+const Design = {
+  wert: 'hell', dunkel: matchMedia('(prefers-color-scheme: dark)'),
+  lade() {
+    let w; try { w = mac ? window.DESIGN : localStorage.getItem('semesterplaner-design'); } catch {}
+    if (['hell', 'dunkel', 'auto'].includes(w)) this.wert = w;
+    this.dunkel.addEventListener('change', () => this.wende()); this.wende();
+  },
+  setze(w) {
+    this.wert = w; this.wende();
+    if (mac) mac.postMessage(JSON.stringify({ t: 'design', wert: w })); else try { localStorage.setItem('semesterplaner-design', w); } catch {}
+  },
+  wende() {
+    const d = this.wert === 'dunkel' || (this.wert === 'auto' && this.dunkel.matches);
+    document.documentElement.dataset.design = d ? 'dunkel' : 'hell';
+    $('meta[name=theme-color]')?.setAttribute('content', d ? '#26382b' : '#d3eecb');
+  },
+};
+Design.lade();
+
 // ---------- Datumstexte ----------
 const teile = n => { const d = new Date(n * 864e5); return { t: d.getUTCDate(), m: d.getUTCMonth(), j: d.getUTCFullYear() }; };
 const kurz = n => { const d = teile(n); return `${d.t}.${d.m + 1}.`; };
@@ -125,6 +145,7 @@ const icon = {
   veranstaltungen: '<path d="M4 5.5C7 4.5 10 5 12 7c2-2 5-2.500 8-1.500V18c-3-1-6-.5-8 1.500C10 17.500 7 17 4 18zM12 7v12.500"/>',
   pruefungen: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 14l2 2 4-4"/>',
   lernzeiten: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>',
+  einstellungen: '<path d="M4 7h9m5 0h2M4 17h2m5 0h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/>',
   plan: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4M8 14h3m2 3h3"/>',
 };
 const svg = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
@@ -155,7 +176,7 @@ const amTag = (s, f, d) => [...(f.get(d) || []), ...s.bloecke.filter(b => K.tag(
 function bild() {
   const t = [[[0, 60, 'g'], [72, 34, 'l'], [150, 48, 'l']], [[24, 36, 'l'], [84, 66, 'g'], [162, 58, 'l']], [[0, 60, 'g'], [72, 50, 'l'], [146, 40, 'g']], [[12, 52, 'l'], [88, 60, 'g'], [160, 76, 'l']], [[0, 72, 'l'], [84, 72, 'l'], [180, 56, 'p']]];
   const f = { g: 'var(--g3)', l: 'var(--l3)', p: 'var(--violett)' };
-  return `<svg viewBox="0 0 420 300" role="img" aria-label="Wochenplan mit Terminen, Lernblöcken und einer Prüfung"><rect width="420" height="300" rx="24" fill="#fff"/><path d="M0 24A24 24 0 0 1 24 0H396A24 24 0 0 1 420 24V36H0z" fill="var(--g2)"/>${t.map((s, i) => s.map(([y, h, a]) => `<rect x="${18 + i * 78}" y="${50 + y}" width="70" height="${h}" rx="11" fill="${f[a]}"/>`).join('')).join('')}<path d="m356 258 9 9 17-18" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  return `<svg viewBox="0 0 420 300" role="img" aria-label="Wochenplan mit Terminen, Lernblöcken und einer Prüfung"><rect width="420" height="300" rx="24" fill="var(--weiss)"/><path d="M0 24A24 24 0 0 1 24 0H396A24 24 0 0 1 420 24V36H0z" fill="var(--g2)"/>${t.map((s, i) => s.map(([y, h, a]) => `<rect x="${18 + i * 78}" y="${50 + y}" width="70" height="${h}" rx="11" fill="${f[a]}"/>`).join('')).join('')}<path d="m356 258 9 9 17-18" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
 // ---------- Ansichten ----------
@@ -215,9 +236,15 @@ const A = {
       <section class="block"><h2>Pausen</h2><p></p><div class="felder schmal"><label class="feld"><span>Zwischen Lernblöcken</span>${wahl('pause', [[0, 'Keine'], [15, '15 Minuten'], [30, '30 Minuten'], [45, '45 Minuten']], s.pause, 'data-c="pause"')}</label>
         <div class="feld"><span>Mittagspause</span><label class="haken"><input type="checkbox" id="m-an" data-c="mittag" data-k="an"${s.mittag.an ? ' checked' : ''}>Freihalten</label></div>
         ${s.mittag.an ? `<label class="feld"><span>Von</span><input type="time" step="900" id="m-von" data-c="mittag" data-k="von" value="${s.mittag.von}"></label><label class="feld"><span>Bis</span><input type="time" step="900" id="m-bis" data-c="mittag" data-k="bis" value="${s.mittag.bis}"></label>` : ''}</div></section>
-      <section class="block"><h2>Ferien und freie Tage</h2><p>Für jeden Zeitraum entscheidest du, ob Veranstaltungen ausfallen und ob du lernfrei haben willst.</p><div class="freiliste">${[...s.frei].sort((a, b) => a.von < b.von ? -1 : 1).map(f => `<button data-a="bearbeiten" data-art="frei" data-id="${f.id}"><b>${esc(f.titel)}</b><span>${mittel(K.tag(f.von))} – ${mittel(K.tag(f.bis))}</span><span class="leise">${[f.termine && 'keine Veranstaltungen', f.lernen ? 'lernfrei' : 'Lernen möglich'].filter(Boolean).join(', ')}</span></button>`).join('')}</div><button class="knopf" data-a="neu" data-art="frei">Zeitraum hinzufügen</button></section>
-      <section class="block"><h2>Semester und Daten</h2><p>${esc(s.name)}, Vorlesungszeit vom ${voll(K.tag(s.von))} bis ${voll(K.tag(s.bis))}. ${{ mac: 'Alles wird automatisch auf diesem Mac gespeichert.', db: 'Alles wird automatisch privat in deinem Claude-Konto gespeichert.', browser: installiert ? 'Alles wird automatisch nur auf diesem Gerät gespeichert.' : 'Alles wird nur in diesem Browser gespeichert.' }[Speicher.art]} Mit einem gespeicherten Plan überträgst du deine Daten auf ein anderes Gerät.</p>
-        <div class="reihe"><button class="knopf" data-a="semester-aendern">Semester bearbeiten</button><button class="knopf" data-a="semester-neu">Neues Semester</button><button class="knopf" data-a="sichern">Plan speichern</button><button class="knopf" data-a="laden">Plan laden</button></div></section>`;
+      <section class="block"><h2>Ferien und freie Tage</h2><p>Für jeden Zeitraum entscheidest du, ob Veranstaltungen ausfallen und ob du lernfrei haben willst.</p><div class="freiliste">${[...s.frei].sort((a, b) => a.von < b.von ? -1 : 1).map(f => `<button data-a="bearbeiten" data-art="frei" data-id="${f.id}"><b>${esc(f.titel)}</b><span>${mittel(K.tag(f.von))} – ${mittel(K.tag(f.bis))}</span><span class="leise">${[f.termine && 'keine Veranstaltungen', f.lernen ? 'lernfrei' : 'Lernen möglich'].filter(Boolean).join(', ')}</span></button>`).join('')}</div><button class="knopf" data-a="neu" data-art="frei">Zeitraum hinzufügen</button></section>`;
+  },
+
+  einstellungen(s) {
+    return kopf('Einstellungen', '')
+      + `<section class="block"><h2>Darstellung</h2><p>Gilt nur für dieses Gerät.</p><div class="designwahl">${seg('design', [['hell', 'Hell'], ['dunkel', 'Dunkel'], ['auto', 'Automatisch']], Design.wert, 'data-c="design"', 'Darstellung')}</div>${Design.wert === 'auto' ? '<p class="nachsatz">Richtet sich nach der Einstellung deines Geräts.</p>' : ''}</section>
+      <section class="block" id="daten"><h2>Semester und Daten</h2><p>${esc(s.name)}, Vorlesungszeit vom ${voll(K.tag(s.von))} bis ${voll(K.tag(s.bis))}. ${{ mac: 'Alles wird automatisch auf diesem Mac gespeichert.', db: 'Alles wird automatisch privat in deinem Claude-Konto gespeichert.', browser: installiert ? 'Alles wird automatisch nur auf diesem Gerät gespeichert.' : 'Alles wird nur in diesem Browser gespeichert.' }[Speicher.art]} Mit einem gespeicherten Plan überträgst du deine Daten auf ein anderes Gerät.</p>
+        <div class="reihe"><button class="knopf" data-a="semester-aendern">Semester bearbeiten</button><button class="knopf" data-a="semester-neu">Neues Semester</button><button class="knopf" data-a="sichern">Plan speichern</button><button class="knopf" data-a="laden">Plan laden</button></div></section>
+      <section class="block"><h2>Plan löschen</h2><p>Entfernt „${esc(s.name)}“ mit allen Veranstaltungen, Prüfungen, Lernzeiten und Lernblöcken.${Z.semester.length > 1 ? ' Deine anderen Semester bleiben erhalten.' : ''}</p><button class="knopf weg rand" data-a="plan-loeschen">Plan löschen</button></section>`;
   },
 
   plan(s) {
@@ -272,7 +299,7 @@ function wochenansicht(s, h) {
   return aus + `<div class="legende"><span style="--f:var(--g2)">Veranstaltung</span><span style="--f:var(--l3)">Lernen</span><span style="--f:var(--violett)">Prüfung</span><span style="--f:var(--weiss);--r:var(--violett)">Umrandet: von dir festgelegt</span></div><div class="agenda">${tage.map((d, i) => daten[i].length ? `<h3>${d === h ? 'Heute, ' : ''}${lang(d)}</h3><ul class="tagliste">${daten[i].map(e => zeileHtml(s, d, e)).join('')}</ul>` : '').join('') || '<p class="leise">In dieser Woche ist nichts eingetragen.</p>'}</div>`;
 }
 
-const NAV = [['heute', 'Heute'], ['veranstaltungen', 'Veranstaltungen', 'Termine'], ['pruefungen', 'Prüfungen'], ['lernzeiten', 'Lernzeiten'], ['plan', 'Lernplan']];
+const NAV = [['heute', 'Heute'], ['veranstaltungen', 'Veranstaltungen', 'Termine'], ['pruefungen', 'Prüfungen'], ['lernzeiten', 'Lernzeiten'], ['plan', 'Lernplan'], ['einstellungen', 'Einstellungen']];
 function zeichne() {
   const s = sem(), fokus = document.activeElement?.id, m = $('main'), oben = m?.scrollTop || 0, links = $('.band')?.scrollLeft, gleich = m?.dataset.z === ansicht;
   if (s && !Z.aktiv) Z.aktiv = s.id;
@@ -331,11 +358,11 @@ const F = {
       ${s.veraltet ? '<p class="fehler">Der Plan ist nicht auf dem neuesten Stand. Plane am besten zuerst neu.</p>' : ''}
       <p class="leise">Die Datei enthält ${mehr(n, 'Kalendereintrag', 'Kalendereinträge')}. Tipp: Wähle beim Import einen eigenen Kalender, etwa „Studium“. Wenn du später neu planst, löschst du nur diesen und importierst frisch, ohne doppelte Termine.</p>`];
   },
-  loeschen: () => ['Semester löschen?', `<p>„${esc(sem().name)}“ wird mit allen Veranstaltungen, Prüfungen und Lernblöcken gelöscht.</p>`],
+  loeschen: () => ['Plan löschen', `<p><b>Bist du dir sicher, dass du diesen Semesterplan löschen möchtest?</b></p><p class="leise">„${esc(sem().name)}“ wird mit allen Veranstaltungen, Prüfungen und Lernblöcken gelöscht.</p>`],
 };
 const FUSS = {
   export: () => `<button type="button" class="knopf" data-a="zu">Abbrechen</button><span class="platz"></span>${mac ? '<button type="button" class="knopf" data-a="ics-datei">Als .ics-Datei sichern</button><button class="knopf haupt">In Kalender öffnen</button>' : '<button class="knopf haupt">.ics-Datei sichern</button>'}`,
-  loeschen: () => '<button type="button" class="knopf" data-a="zu">Abbrechen</button><span class="platz"></span><button class="knopf haupt">Semester löschen</button>',
+  loeschen: () => '<button type="button" class="knopf" data-a="zu">Abbrechen</button><span class="platz"></span><button class="knopf gefahr">Plan löschen</button>',
 };
 
 function oeffne(art, D, istNeu = false) { dlg = { art, D: JSON.parse(JSON.stringify(D)), neu: istNeu, fehler: '' }; zeichneDlg(); }
@@ -362,7 +389,7 @@ const LISTE = { veranstaltung: 'veranstaltungen', pruefung: 'pruefungen', frei: 
 function absenden() {
   const { art, D, neu: istNeu } = dlg;
   if (art === 'export') return exportiere(mac ? 'kalender' : 'sichern');
-  if (art === 'loeschen') { const id = Z.aktiv; schliesse(); return aendere(() => { Z.semester = Z.semester.filter(s => s.id !== id); Z.aktiv = Z.semester.at(-1)?.id || null; ansicht = 'heute'; }, { plan: false, zurueck: 'Semester gelöscht' }); }
+  if (art === 'loeschen') { const id = Z.aktiv; schliesse(); return aendere(() => { Z.semester = Z.semester.filter(s => s.id !== id); Z.aktiv = Z.semester.at(-1)?.id || null; ansicht = 'heute'; }, { plan: false, zurueck: 'Plan gelöscht' }); }
   if ((dlg.fehler = PRUEFE[art](D))) return zeichneDlg();
   schliesse();
   if (art === 'semester') {
@@ -434,6 +461,7 @@ const T = {
   },
   'termin-neu': () => { dlg.D.termine.push({ ...neuerTermin(sem()), tag: Math.min(4, dlg.D.termine.at(-1).tag + 1) }); zeichneDlg(); },
   'termin-weg': d => { dlg.D.termine.splice(+d.i, 1); zeichneDlg(); },
+  'plan-loeschen': () => oeffne('loeschen', {}),
   'semester-neu': () => oeffne('semester', { ...semesterVorschlag(), weihnacht: true }, true),
   'semester-aendern': () => { const { name, von, bis } = sem(); oeffne('semester', { name, von, bis }); },
   beispiel: () => aendere(() => { const s = beispiel(), r = K.planen(s); s.bloecke = r.bloecke; s.warnungen = r.warnungen; Z.semester.push(s); Z.aktiv = s.id; ansicht = 'plan'; }, { plan: false }),
@@ -461,6 +489,7 @@ const C = {   // Änderungen direkt in den Ansichten
     if (!n.von || !n.bis || n.von >= n.bis) { melde('Das Ende muss nach dem Beginn liegen.'); return zeichne(); }
     aendere(() => { Object.assign(z, n); });
   },
+  design: e => { Design.setze(e.value); zeichne(); },
   pause: e => aendere(() => { sem().pause = +e.value; }),
   mittag: (e, d) => { const n = { ...sem().mittag, [d.k]: d.k === 'an' ? e.checked : e.value }; if (!n.von || !n.bis || n.von >= n.bis) { melde('Das Ende muss nach dem Beginn liegen.'); return zeichne(); } aendere(() => { sem().mittag = n; }); },
 };
